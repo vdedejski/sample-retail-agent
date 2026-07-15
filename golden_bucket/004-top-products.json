@@ -1,0 +1,6 @@
+{
+  "id": "004-top-products",
+  "question": "Which products are performing best?",
+  "sql": "SELECT p.name AS product_name, p.category, COUNT(oi.id) AS units_sold, ROUND(SUM(oi.sale_price), 2) AS revenue FROM `bigquery-public-data.thelook_ecommerce.order_items` AS oi JOIN `bigquery-public-data.thelook_ecommerce.products` AS p ON oi.product_id = p.id JOIN `bigquery-public-data.thelook_ecommerce.orders` AS o ON oi.order_id = o.order_id WHERE o.status IN ('Complete', 'Shipped') GROUP BY 1, 2 ORDER BY revenue DESC LIMIT 10",
+  "analyst_notes": "'Best performing' is ambiguous — show BOTH revenue and units sold, ranked by revenue, and include the category for context. Filter to realized orders (Complete/Shipped). If the executive means margin, they will say margin; default to revenue."
+}

@@ -1,0 +1,271 @@
+# The agent + its local AWS-compatible data plane.
+#
+# The app uses the PRODUCTION STACK by default (Postgres · DynamoDB · S3 · Qdrant
+# · Redis) — it never writes state to local files — so the data plane must be up
+# first. Bring it up, seed it, then start the app:
+#
+#       docker compose --profile aws up -d      # the data plane (license-free stand-ins)
+#       python scripts/seed_backends.py         # load persona/prefs/trios into the databases
+#       docker compose up dashboard             # web UI on http://localhost:8000
+#       docker compose run --rm cli             # or interactive CLI chat
+#
+# (The default endpoints already point at these containers. To run WITHOUT the
+# data plane, set the file/json/memory escape-hatch backends — see .env.example.)
+#
+# The `aws` profile now ALSO includes Langfuse (prompts + trace trees) — a
+# heavyweight 6-service stack — so a single `--profile aws up` brings up
+# everything: app + data plane + Langfuse (UI on :3000, keys pre-seeded).
+#
+# Host prereqs: .env (see .env.example); for BigQuery, `gcloud auth
+# application-default login` — the ADC file is mounted read-only.
+
+x-app-base: &app-base
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+  env_file: .env
+  environment: &app-aws-env          # harmless when the aws profile is down;
+    S3_ENDPOINT_URL: http://minio:9000          # only used if the *_BACKENDs are on
+    DYNAMODB_ENDPOINT_URL: http://dynamodb-local:8000
+    QDRANT_URL: http://qdrant:6333
+    REDIS_URL: redis://redis:6379/0
+    PG_DSN: postgresql://postgres:postgres@postgres:5432/retail_agent
+    AWS_DEFAULT_REGION: us-east-1
+    AWS_ACCESS_KEY_ID: minioadmin
+    AWS_SECRET_ACCESS_KEY: minioadmin
+    # Trace to Langfuse over the shared compose network (overrides .env's
+    # localhost:3000, which is for host runs). Demo keys by default so tracing
+    # works out-of-the-box; override in .env for a real Langfuse.
+    LANGFUSE_HOST: http://langfuse-web:3000
+    LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-demo-public-key}
+    LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-demo-secret-key}
+  volumes:
+    - ~/.config/gcloud:/root/.config/gcloud:ro
+    - ./data:/app/data                 # includes data/persona.md + data/user_prefs.json
+    - ./golden_bucket:/app/golden_bucket
+    - ./static:/app/static:ro          # live web-console edits (no rebuild)
+
+# ── Langfuse env (shared by web + worker) ─────────────────────────────────
+x-langfuse-env: &lf-env
+  DATABASE_URL: postgresql://postgres:postgres@langfuse-postgres:5432/postgres
+  SALT: "3a1e9bc567a434ac561a84d55059ed23"
+  ENCRYPTION_KEY: "9841e45608f631a768db5b9d451619965bcb82b84ee5e90e865b9e2b7c4221cc"
+  TELEMETRY_ENABLED: "false"
+  CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+  CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: clickhouse
+  CLICKHOUSE_CLUSTER_ENABLED: "false"
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: auto
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+  LANGFUSE_S3_MEDIA_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_MEDIA_UPLOAD_REGION: auto
+  LANGFUSE_S3_MEDIA_UPLOAD_ACCESS_KEY_ID: minio
+  LANGFUSE_S3_MEDIA_UPLOAD_SECRET_ACCESS_KEY: miniosecret
+  LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+  LANGFUSE_S3_MEDIA_UPLOAD_FORCE_PATH_STYLE: "true"
+  REDIS_HOST: langfuse-redis
+  REDIS_PORT: "6379"
+  REDIS_AUTH: myredissecret
+
+services:
+  dashboard:
+    <<: *app-base
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  cli:
+    <<: *app-base
+    profiles: ["cli"]           # opt-in: `docker compose run --rm cli`
+    stdin_open: true
+    tty: true
+    command: python cli.py --user manager_a
+
+  # ── Local data plane (profile: aws) ─────────────────────────────────────
+  minio:                       # S3
+    profiles: ["aws"]
+    image: minio/minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["9002:9000", "9003:9001"]   # API · console
+    volumes: ["aws_minio_data:/data"]
+
+  dynamodb-local:              # DynamoDB
+    profiles: ["aws"]
+    image: amazon/dynamodb-local
+    # Persist to a volume (was -inMemory, which lost the tables on every restart).
+    # user:root so the process can write the SQLite file to the root-owned volume.
+    user: root
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
+    volumes: ["aws_dynamodb_data:/home/dynamodblocal/data"]
+    ports: ["8002:8000"]
+
+  dynamodb-admin:              # DynamoDB web GUI → http://localhost:8001
+    profiles: ["aws"]
+    image: aaronshaf/dynamodb-admin
+    depends_on: [dynamodb-local]
+    ports: ["8001:8001"]
+    environment:
+      DYNAMO_ENDPOINT: http://dynamodb-local:8000
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+
+  qdrant:                      # vector store → web UI at http://localhost:6333/dashboard
+    profiles: ["aws"]
+    image: qdrant/qdrant
+    ports: ["6333:6333"]
+    volumes: ["aws_qdrant_data:/qdrant/storage"]
+
+  redis:                       # BigQuery schema-summary cache (SCHEMA_CACHE_BACKEND=redis)
+    profiles: ["aws"]
+    image: redis:7
+    command: ["--maxmemory-policy", "noeviction"]
+    ports: ["6379:6379"]
+
+  postgres:                    # relational store: LangGraph checkpointer (checkpoints table) → RDS
+    profiles: ["aws"]
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: retail_agent
+    ports: ["5433:5432"]
+    volumes: ["aws_postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  # Creates the S3 bucket + DynamoDB table and seeds the trios, then exits.
+  aws-init:
+    profiles: ["aws"]
+    image: amazon/aws-cli
+    depends_on: [minio, dynamodb-local]
+    entrypoint: ["/bin/sh", "/aws-init.sh"]
+    environment:
+      AWS_ACCESS_KEY_ID: minioadmin
+      AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - ./scripts/aws-init.sh:/aws-init.sh:ro
+    restart: "no"
+
+  # ── Langfuse — prompts + trace trees (profile: aws) ─────────────────────
+  # UI http://localhost:3000  ·  login demo@opsfleet.local / demo-password-123
+  # Project + API keys are pre-seeded; the app traces to http://langfuse-web:3000.
+  langfuse-web:
+    profiles: ["aws"]
+    image: docker.io/langfuse/langfuse:3
+    restart: always
+    depends_on: &lf-deps
+      langfuse-postgres: {condition: service_healthy}
+      langfuse-minio: {condition: service_healthy}
+      langfuse-redis: {condition: service_healthy}
+      langfuse-clickhouse: {condition: service_healthy}
+    ports: ["3000:3000"]
+    environment:
+      <<: *lf-env
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: "c302f98d49ea92e44d94e5d4b96aab00"
+      LANGFUSE_INIT_ORG_ID: demo-org
+      LANGFUSE_INIT_ORG_NAME: Opsfleet Demo
+      LANGFUSE_INIT_PROJECT_ID: demo-project
+      LANGFUSE_INIT_PROJECT_NAME: Retail Data Agent
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: pk-lf-demo-public-key
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: sk-lf-demo-secret-key
+      LANGFUSE_INIT_USER_EMAIL: demo@opsfleet.local
+      LANGFUSE_INIT_USER_NAME: Demo User
+      LANGFUSE_INIT_USER_PASSWORD: demo-password-123
+
+  langfuse-worker:
+    profiles: ["aws"]
+    image: docker.io/langfuse/langfuse-worker:3
+    restart: always
+    depends_on: *lf-deps
+    environment: *lf-env
+
+  langfuse-clickhouse:
+    profiles: ["aws"]
+    image: docker.io/clickhouse/clickhouse-server
+    restart: always
+    user: "101:101"
+    environment:
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: clickhouse
+    volumes:
+      - langfuse_clickhouse_data:/var/lib/clickhouse
+      - langfuse_clickhouse_logs:/var/log/clickhouse-server
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 1s
+
+  langfuse-minio:
+    profiles: ["aws"]
+    image: cgr.dev/chainguard/minio
+    restart: always
+    entrypoint: sh
+    command: -c 'mkdir -p /data/langfuse && minio server --address ":9000" --console-address ":9001" /data'
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: miniosecret
+    volumes: ["langfuse_minio_data:/data"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 1s
+      timeout: 5s
+      retries: 5
+      start_period: 1s
+
+  langfuse-redis:
+    profiles: ["aws"]
+    image: docker.io/redis:7
+    restart: always
+    command: ["--requirepass", "myredissecret", "--maxmemory-policy", "noeviction"]
+    volumes: ["langfuse_redis_data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 10s
+      retries: 10
+
+  langfuse-postgres:
+    profiles: ["aws"]
+    image: docker.io/postgres:17
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+    volumes: ["langfuse_postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aws_minio_data:
+  aws_qdrant_data:
+  aws_postgres_data:
+  aws_dynamodb_data:
+  langfuse_postgres_data:
+  langfuse_clickhouse_data:
+  langfuse_clickhouse_logs:
+  langfuse_minio_data:
+  langfuse_redis_data:

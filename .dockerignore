@@ -1,0 +1,13 @@
+.venv/
+venv/
+.git/
+.env
+__pycache__/
+*.pyc
+data/traces.jsonl
+data/saved_reports.json
+data/candidate_trios.jsonl
+data/schema_cache.json
+data/golden_embeddings.json
+.claude/
+docs/

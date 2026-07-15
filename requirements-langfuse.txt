@@ -1,0 +1,9 @@
+# Optional: enables Langfuse trace-tree observability.
+# Install only if you want tracing:  pip install -r requirements-langfuse.txt
+# Then set LANGFUSE_HOST / LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY (see .env.example)
+# and bring up the stack:  docker compose -f docker-compose.langfuse.yml up -d
+#
+# The core agent runs fine without these — observability is env-gated and
+# degrades to a no-op when the keys or the SDK are absent.
+langchain>=1.0
+langfuse>=3.0

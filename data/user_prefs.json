@@ -1,0 +1,10 @@
+{
+  "manager_a": {
+    "tone": "",
+    "prefs": "Present results as compact markdown tables."
+  },
+  "manager_b": {
+    "tone": "",
+    "prefs": "Use short bullet points; avoid tables entirely."
+  }
+}

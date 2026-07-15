@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retail Data Agent — Architecture Overview</title>
+<style>
+  :root{
+    --ink:#0a0d12; --panel:#11151d; --panel2:#161b26; --line:#232b3a; --line2:#2c3547;
+    --text:#e9e5d9; --dim:#8a93a6; --faint:#59637a;
+    --amber:#e8a33d; --green:#57c78a; --cyan:#62b6cb; --red:#e05c4f; --violet:#9b8cff; --pink:#e0679b;
+    --mono:"SF Mono","JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+    --display:Futura,"Avenir Next","Century Gothic","Trebuchet MS",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:radial-gradient(1200px 600px at 85% -10%,#151d2e 0%,transparent 55%),var(--ink);
+    color:var(--text);font-family:var(--display);line-height:1.6;-webkit-font-smoothing:antialiased}
+  ::selection{background:var(--amber);color:var(--ink)}
+  code{font-family:var(--mono);font-size:.92em}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 26px 90px}
+
+  header{padding-bottom:22px;border-bottom:1px solid var(--line)}
+  .kick{font-family:var(--mono);font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--amber)}
+  h1{font-size:clamp(26px,4vw,40px);font-weight:600;letter-spacing:-.01em;margin-top:8px}
+  h1 em{font-style:normal;background:linear-gradient(96deg,var(--amber),var(--pink) 92%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+  header p{color:var(--dim);font-size:15px;max-width:80ch;margin-top:10px}
+
+  section{padding:34px 0;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:0}
+  h2{font-size:21px;font-weight:600;margin-bottom:4px}
+  h2 .n{font-family:var(--mono);color:var(--faint);font-size:13px;margin-right:10px}
+  .lede{color:var(--dim);font-size:14px;max-width:80ch;margin-bottom:18px}
+
+  /* flow diagram */
+  .flow{border:1px solid var(--line);border-radius:12px;background:linear-gradient(180deg,#0e131c,#0b0e15);padding:20px;overflow-x:auto}
+  .tier{min-width:720px;margin-bottom:12px}
+  .tl{font-family:var(--mono);font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-bottom:8px}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .box{flex:1;min-width:150px;border:1px solid var(--line2);background:var(--panel2);border-radius:8px;padding:11px 13px}
+  .box .bt{font-family:var(--mono);font-size:12.5px;color:var(--text)}
+  .box .bs{font-size:11px;color:var(--dim);margin-top:3px;line-height:1.4}
+  .box.entry{border-color:var(--pink)} .box.agent{border-color:var(--amber)} .box.ext{border-color:var(--cyan)}
+  .box.data{border-color:var(--green)} .box.obs{border-color:var(--violet)}
+  .down{text-align:center;color:var(--faint);font-size:15px;margin:6px 0}
+
+  table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{color:var(--amber);font-weight:600;font-size:11px;letter-spacing:.05em;text-transform:uppercase;background:var(--panel2)}
+  td{color:var(--dim)} td code{color:var(--cyan)} td b{color:var(--text)}
+  tr:hover td{background:rgba(255,255,255,.015)}
+  .svc{font-family:var(--mono);font-size:12px;color:var(--text)}
+  .port{font-family:var(--mono);font-size:11px;color:var(--ink);background:var(--amber);border-radius:4px;padding:1px 6px}
+  .tag{font-family:var(--mono);font-size:10px;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);
+    border:1px solid var(--line2);border-radius:4px;padding:1px 6px}
+
+  /* store cards */
+  .stores{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .store{border:1px solid var(--line);border-left-width:3px;border-radius:10px;background:var(--panel);padding:15px 17px}
+  .store.pg{border-left-color:var(--green)} .store.ddb{border-left-color:var(--amber)}
+  .store.qd{border-left-color:var(--violet)} .store.s3{border-left-color:var(--cyan)}
+  .store.rd{border-left-color:var(--red)} .store.lf{border-left-color:var(--pink)}
+  .store h3{font-size:14.5px;display:flex;align-items:baseline;gap:9px;margin-bottom:4px}
+  .store h3 .meta{font-family:var(--mono);font-size:10.5px;color:var(--faint);font-weight:400}
+  .store .role{font-size:12px;color:var(--faint);margin-bottom:10px}
+  .store dl{font-family:var(--mono);font-size:11.5px;margin:0}
+  .store dt{color:var(--cyan);margin-top:8px} .store dt:first-child{margin-top:0}
+  .store dd{color:var(--dim);margin:2px 0 0;line-height:1.5}
+
+  footer{border-top:1px solid var(--line);color:var(--faint);font-family:var(--mono);font-size:12px;padding-top:22px;margin-top:10px}
+  a{color:var(--cyan)}
+  @media (max-width:780px){.stores{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kick">Architecture Overview</div>
+    <h1>Retail Data Agent — <em>the services & data plane</em></h1>
+    <p>A LangGraph agent that answers natural-language questions over BigQuery for retail executives. This is the
+       high-level map: the services that run it, what each store holds (tables, collections, keys), and how they wire
+       to the agent. Everything runs locally under Docker and maps 1:1 to managed AWS.</p>
+  </header>
+
+  <!-- 1 · REQUEST FLOW -->
+  <section>
+    <h2><span class="n">01</span>How a request flows</h2>
+    <p class="lede">One stateless agent. The client streams over HTTP; the agent calls two external APIs (Gemini,
+      BigQuery) and reads/writes a swappable data plane. Observability is a side-channel.</p>
+    <div class="flow">
+      <div class="tier"><div class="tl">Client</div><div class="row">
+        <div class="box entry"><div class="bt">CLI</div><div class="bs">terminal chat (cli.py)</div></div>
+        <div class="box entry"><div class="bt">Web console</div><div class="bs">FastAPI + ndjson stream · :8000</div></div>
+      </div></div>
+      <div class="down">&#9660;&nbsp; HTTP (one JSON event per node)</div>
+      <div class="tier"><div class="tl">Agent — LangGraph state machine (10 nodes)</div><div class="row">
+        <div class="box agent"><div class="bt">guardrail → route</div><div class="bs">classify intent</div></div>
+        <div class="box agent"><div class="bt">generate → validate → execute</div><div class="bs">self-healing SQL loop</div></div>
+        <div class="box agent"><div class="bt">report → scrub</div><div class="bs">persona + PII redaction</div></div>
+        <div class="box agent"><div class="bt">resolve → confirm delete</div><div class="bs">human confirmation</div></div>
+      </div></div>
+      <div class="down">&#9660;&nbsp; calls out to</div>
+      <div class="tier"><div class="tl">External APIs</div><div class="row">
+        <div class="box ext"><div class="bt">Gemini</div><div class="bs">SQL · report · embeddings</div></div>
+        <div class="box ext"><div class="bt">BigQuery</div><div class="bs">read-only warehouse · thelook_ecommerce</div></div>
+      </div></div>
+      <div class="tier" style="margin-top:12px"><div class="tl">Data plane</div><div class="row">
+        <div class="box data"><div class="bt">Postgres</div><div class="bs">state + config</div></div>
+        <div class="box data"><div class="bt">DynamoDB</div><div class="bs">reports + candidates</div></div>
+        <div class="box data"><div class="bt">Qdrant</div><div class="bs">trio vectors</div></div>
+        <div class="box data"><div class="bt">S3</div><div class="bs">trio JSON</div></div>
+        <div class="box data"><div class="bt">Redis</div><div class="bs">cache · traces · limits</div></div>
+      </div></div>
+      <div class="tier" style="margin-top:12px"><div class="tl">Observability</div><div class="row">
+        <div class="box obs"><div class="bt">Langfuse</div><div class="bs">prompts + trace trees · :3000</div></div>
+      </div></div>
+    </div>
+  </section>
+
+  <!-- 2 · SERVICES -->
+  <section>
+    <h2><span class="n">02</span>What each docker-compose service does</h2>
+    <p class="lede">The app is two thin frontends over one graph. The <code>--profile aws</code> data plane runs
+      license-free local stand-ins for the managed AWS services. Langfuse is a separate compose file (heavier stack).</p>
+    <table>
+      <tr><th>Service</th><th>Image</th><th>Port</th><th>What it does</th></tr>
+      <tr><td colspan="4"><span class="tag">app</span></td></tr>
+      <tr><td class="svc">dashboard</td><td><code>build</code></td><td><span class="port">8000</span></td><td>FastAPI web console + JSON API — streams the pipeline live, confirmation modal</td></tr>
+      <tr><td class="svc">cli</td><td><code>build</code></td><td>—</td><td>Interactive terminal chat (same graph over stdin)</td></tr>
+      <tr><td colspan="4"><span class="tag">data plane · --profile aws</span></td></tr>
+      <tr><td class="svc">postgres</td><td><code>postgres:17</code></td><td><span class="port">5433</span></td><td>Relational store — conversation/interrupt state + personas + user prefs → <b>RDS/Aurora</b></td></tr>
+      <tr><td class="svc">dynamodb-local</td><td><code>amazon/dynamodb-local</code></td><td><span class="port">8002</span></td><td>Document store — saved reports + learning-loop candidates → <b>DynamoDB</b></td></tr>
+      <tr><td class="svc">dynamodb-admin</td><td><code>aaronshaf/dynamodb-admin</code></td><td><span class="port">8001</span></td><td>Web UI to browse the DynamoDB tables</td></tr>
+      <tr><td class="svc">qdrant</td><td><code>qdrant/qdrant</code></td><td><span class="port">6333</span></td><td>Vector database — golden-trio embeddings (HNSW) → <b>Qdrant Cloud</b></td></tr>
+      <tr><td class="svc">minio</td><td><code>minio/minio</code></td><td><span class="port">9002</span> / 9003</td><td>S3-compatible object store — the golden bucket (raw trio JSON) → <b>S3</b></td></tr>
+      <tr><td class="svc">redis</td><td><code>redis:7</code></td><td><span class="port">6379</span></td><td>Cache + control — schema cache, traces, rate-limit, idempotency → <b>ElastiCache</b></td></tr>
+      <tr><td class="svc">aws-init</td><td><code>amazon/aws-cli</code></td><td>—</td><td>One-shot: creates the S3 bucket + DynamoDB tables, then exits</td></tr>
+      <tr><td colspan="4"><span class="tag">observability · in the aws profile</span></td></tr>
+      <tr><td class="svc">langfuse-web</td><td><code>langfuse/langfuse:3</code></td><td><span class="port">3000</span></td><td>Prompt Management (versioned prompts) + trace-tree UI</td></tr>
+      <tr><td class="svc">langfuse-worker</td><td><code>langfuse/langfuse-worker</code></td><td>—</td><td>Async ingestion of trace events</td></tr>
+      <tr><td class="svc">langfuse-postgres · -clickhouse · -redis · -minio</td><td colspan="2">its own backing stores</td><td>Langfuse's internal metadata / analytics / queue / blobs (independent of the app's stores)</td></tr>
+    </table>
+  </section>
+
+  <!-- 3 · WHAT EACH STORE HOLDS -->
+  <section>
+    <h2><span class="n">03</span>What each store holds — the data model</h2>
+    <p class="lede">The tables, collections, and keys behind each service. This is the answer to "what's actually in
+      Postgres / DynamoDB / …".</p>
+    <div class="stores">
+
+      <div class="store pg"><h3>Postgres <span class="meta">:5433 · db retail_agent</span></h3>
+        <div class="role">Relational state + config. One store, four concerns.</div>
+        <dl>
+          <dt>personas</dt><dd>(name PK, text) — the org-wide report <b>tone/voice</b>; one row (<code>default</code>). Admin-editable, read every turn.</dd>
+          <dt>user_prefs</dt><dd>(user_id PK, prefs jsonb, tone text) — per-user <b>formatting preference</b> (a single LLM-consolidated string) + <b>tone</b>.</dd>
+          <dt>checkpoints (+ _blobs, _writes, _migrations)</dt><dd>LangGraph <b>conversation + interrupt state</b> — a paused delete confirmation survives a restart.</dd>
+        </dl>
+      </div>
+
+      <div class="store ddb"><h3>DynamoDB <span class="meta">:8002 · browse :8001</span></h3>
+        <div class="role">Document store. Ownership enforced by the key schema.</div>
+        <dl>
+          <dt>saved_reports</dt><dd>(pk=<code>user</code>, sk=<code>id</code>) — the <b>Saved Reports library</b>. The partition key = owner, so a query only returns your own reports.</dd>
+          <dt>candidate_trios</dt><dd>(pk=<code>id</code>) — every successful Q→SQL captured as <code>pending_review</code> for the <b>learning loop</b> (analyst promotes good ones into the golden bucket).</dd>
+        </dl>
+      </div>
+
+      <div class="store qd"><h3>Qdrant <span class="meta">:6333/dashboard</span></h3>
+        <div class="role">Vector database for golden-trio retrieval.</div>
+        <dl>
+          <dt>golden_trios (collection)</dt><dd>3072-d vectors (<code>gemini-embedding-001</code>), cosine/HNSW. Payload = <code>{id, question, sql, analyst_notes}</code>. At query time the top-2 by similarity are injected into the SQL prompt.</dd>
+        </dl>
+      </div>
+
+      <div class="store s3"><h3>S3 / MinIO <span class="meta">:9002 · console :9003</span></h3>
+        <div class="role">Object store — the golden knowledge's source of record.</div>
+        <dl>
+          <dt>retail-agent / golden_bucket/</dt><dd>the authored trio JSON (<code>&lt;id&gt;.json</code>). The versioned system of record; seeded into Qdrant for retrieval.</dd>
+        </dl>
+      </div>
+
+      <div class="store rd"><h3>Redis <span class="meta">:6379</span></h3>
+        <div class="role">Hot-path cache + control. Ephemeral, keyed.</div>
+        <dl>
+          <dt>schema_summary:&lt;dataset&gt;</dt><dd>cached BigQuery table schemas (24h TTL).</dd>
+          <dt>agent:traces</dt><dd>capped list of per-node trace events (the dashboard Traces panel).</dd>
+          <dt>rl:&lt;user&gt; · idem:&lt;key&gt;</dt><dd>rate-limit token bucket · idempotency markers.</dd>
+        </dl>
+      </div>
+
+      <div class="store lf"><h3>Langfuse <span class="meta">:3000</span></h3>
+        <div class="role">Prompts + observability (opt-in).</div>
+        <dl>
+          <dt>Prompt Management</dt><dd>versioned, labelled system prompts (guardrail, SQL, report…) — non-devs edit them in the UI.</dd>
+          <dt>Traces</dt><dd>the full node tree per turn: every Gemini prompt + completion, tokens, latency; grouped by conversation, tagged by user.</dd>
+        </dl>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- 4 · WIRING -->
+  <section>
+    <h2><span class="n">04</span>How it's wired — concern → store</h2>
+    <p class="lede">Each agent concern maps to exactly one store, chosen for what it's best at. Every mapping is a single
+      env var (<code>*_BACKEND</code>), so the same code runs locally or on managed AWS.</p>
+    <table>
+      <tr><th>Agent concern</th><th>Store</th><th>Where / key</th><th>Env seam</th></tr>
+      <tr><td>Conversation + interrupt state</td><td><b>Postgres</b></td><td><code>checkpoints</code> tables</td><td><code>CHECKPOINT_BACKEND</code></td></tr>
+      <tr><td>Report persona (tone)</td><td><b>Postgres</b></td><td><code>personas</code></td><td><code>PERSONA_BACKEND</code></td></tr>
+      <tr><td>Per-user prefs + tone</td><td><b>Postgres</b></td><td><code>user_prefs</code></td><td><code>PREFS_BACKEND</code></td></tr>
+      <tr><td>Saved reports library</td><td><b>DynamoDB</b></td><td><code>saved_reports</code> (pk=user)</td><td><code>REPORTS_BACKEND</code></td></tr>
+      <tr><td>Learning-loop candidates</td><td><b>DynamoDB</b></td><td><code>candidate_trios</code></td><td><code>CANDIDATES_BACKEND</code></td></tr>
+      <tr><td>Golden-trio retrieval</td><td><b>Qdrant</b></td><td><code>golden_trios</code> collection</td><td><code>VECTOR_BACKEND</code></td></tr>
+      <tr><td>Golden-trio source of record</td><td><b>S3</b></td><td><code>golden_bucket/</code></td><td><code>STORAGE_BACKEND</code></td></tr>
+      <tr><td>Schema cache · traces · rate-limit · idempotency</td><td><b>Redis</b></td><td>keyed (see §3)</td><td><code>SCHEMA_CACHE_</code>·<code>TRACE_BACKEND</code></td></tr>
+      <tr><td>System prompts</td><td><b>Langfuse</b></td><td>Prompt Management</td><td><code>PROMPTS_BACKEND</code></td></tr>
+      <tr><td>LLM (SQL · report · embeddings)</td><td><b>Gemini</b></td><td>external HTTPS</td><td>—</td></tr>
+      <tr><td>Data warehouse</td><td><b>BigQuery</b></td><td>read-only</td><td>—</td></tr>
+    </table>
+  </section>
+
+  <!-- 5 · LOCAL ↔ AWS -->
+  <section>
+    <h2><span class="n">05</span>Local &harr; AWS — same code, swapped endpoint</h2>
+    <p class="lede">Local runs use the containers above; production points the same clients at managed services by
+      blanking the local endpoint vars. The graph logic never changes.</p>
+    <table>
+      <tr><th>Local (Docker)</th><th>Production (AWS)</th></tr>
+      <tr><td>postgres:17 container</td><td>RDS / Aurora Postgres</td></tr>
+      <tr><td>dynamodb-local</td><td>DynamoDB</td></tr>
+      <tr><td>MinIO</td><td>S3</td></tr>
+      <tr><td>Qdrant container</td><td>Qdrant Cloud / ECS</td></tr>
+      <tr><td>redis:7</td><td>ElastiCache</td></tr>
+      <tr><td>dashboard / cli</td><td>Lambda + API Gateway (WebSocket)</td></tr>
+      <tr><td>self-hosted Langfuse</td><td>Langfuse Cloud (or self-hosted)</td></tr>
+      <tr><td colspan="2">Gemini + BigQuery — external HTTPS in every environment</td></tr>
+    </table>
+  </section>
+
+  <footer>Retail Data Agent · LangGraph + Gemini + BigQuery · runs locally under Docker, deploys to AWS · see docs/RUN_GUIDE.md</footer>
+
+</div>
+</body>
+</html>

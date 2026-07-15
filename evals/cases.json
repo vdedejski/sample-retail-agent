@@ -1,0 +1,17 @@
+[
+  {
+    "id": "aov",
+    "question": "What's the average value of an order this year?",
+    "reference_sql": "WITH order_totals AS (SELECT order_id, SUM(sale_price) AS order_value FROM `bigquery-public-data.thelook_ecommerce.order_items` WHERE EXTRACT(YEAR FROM created_at) = EXTRACT(YEAR FROM CURRENT_DATE()) GROUP BY order_id) SELECT ROUND(AVG(order_value), 2) AS avg_order_value FROM order_totals"
+  },
+  {
+    "id": "repeat-rate",
+    "question": "What percentage of our buyers are repeat customers?",
+    "reference_sql": "WITH per_user AS (SELECT user_id, COUNT(DISTINCT order_id) AS orders FROM `bigquery-public-data.thelook_ecommerce.orders` WHERE status NOT IN ('Cancelled') GROUP BY user_id) SELECT ROUND(100 * COUNTIF(orders >= 2) / COUNT(*), 1) AS repeat_rate_pct FROM per_user"
+  },
+  {
+    "id": "top-category",
+    "question": "Which product category brings in the most realized revenue overall?",
+    "reference_sql": "SELECT p.category, ROUND(SUM(oi.sale_price), 2) AS revenue FROM `bigquery-public-data.thelook_ecommerce.order_items` oi JOIN `bigquery-public-data.thelook_ecommerce.products` p ON oi.product_id = p.id JOIN `bigquery-public-data.thelook_ecommerce.orders` o ON oi.order_id = o.order_id WHERE o.status IN ('Complete', 'Shipped') GROUP BY 1 ORDER BY revenue DESC LIMIT 1"
+  }
+]

@@ -1,0 +1,569 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGENT CONSOLE — retail data analysis</title>
+<style>
+  :root {
+    --ink: #0b0e13; --panel: #11151d; --panel-2: #161b26; --line: #232b3a;
+    --text: #e8e4d8; --dim: #8a93a6; --amber: #e8a33d; --green: #57c78a;
+    --red: #e05c4f; --cyan: #62b6cb; --violet: #9b8cff;
+    --mono: "SF Mono", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    --display: Futura, "Avenir Next", "Century Gothic", "Trebuchet MS", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1200px 500px at 70% -10%, #141b2a 0%, transparent 60%), var(--ink);
+    color: var(--text); font-family: var(--display); font-size: 15px; letter-spacing: .01em;
+    display: flex; flex-direction: column;
+  }
+  ::selection { background: var(--amber); color: var(--ink); }
+
+  /* ── Header ─────────────────────────────────────────── */
+  header {
+    display: flex; align-items: center; gap: 18px; padding: 13px 22px;
+    border-bottom: 1px solid var(--line); background: linear-gradient(180deg, #10141c, #0c0f15);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand b { font-size: 17px; letter-spacing: .22em; text-transform: uppercase; }
+  .brand span { color: var(--dim); font-size: 11px; letter-spacing: .18em; text-transform: uppercase; }
+  .led { width: 8px; height: 8px; border-radius: 50%; background: var(--green);
+         box-shadow: 0 0 8px var(--green); animation: pulse 2.4s infinite; }
+  .led.err { background: var(--red); box-shadow: 0 0 8px var(--red); animation: none; }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #hmini { margin-left: auto; font-family: var(--mono); font-size: 11px; color: var(--dim); display: flex; gap: 14px; }
+  #hmini .v { color: var(--text); }
+  select#user {
+    background: var(--panel-2); color: var(--amber); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 12px; padding: 6px 10px; border-radius: 3px; outline: none; cursor: pointer;
+  }
+
+  /* ── Top tab bar ────────────────────────────────────── */
+  .tabbar { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); background: #0d1017; }
+  .tabbar button {
+    background: none; border: 0; color: var(--dim); font-family: var(--display); font-size: 12px; font-weight: 700;
+    letter-spacing: .18em; text-transform: uppercase; padding: 14px 20px; cursor: pointer;
+    border-bottom: 2px solid transparent; display: flex; align-items: center; gap: 9px;
+  }
+  .tabbar button:hover { color: var(--text); }
+  .tabbar button.active { color: var(--amber); border-bottom-color: var(--amber); }
+  .tabbar .count {
+    font-family: var(--mono); font-size: 10px; font-weight: 400; letter-spacing: 0;
+    color: var(--dim); background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 1px 7px;
+  }
+  .tabbar button.active .count { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
+
+  /* ── Panels ─────────────────────────────────────────── */
+  .panels { flex: 1; min-height: 0; position: relative; }
+  .panel { position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0; }
+  .panel.active { display: flex; }
+
+  /* Chat */
+  #log { flex: 1; overflow-y: auto; padding: 26px 30px; scroll-behavior: smooth; }
+  .turn { margin-bottom: 30px; animation: rise .25s ease-out; max-width: 960px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px);} }
+  .you { font-family: var(--mono); color: var(--amber); font-size: 14px; padding-left: 14px;
+         border-left: 2px solid var(--amber); margin-bottom: 12px; }
+  .you::before { content: "❯ "; opacity: .6; }
+  .steps { margin: 0 0 12px 16px; border-left: 1px dashed var(--line); padding-left: 18px; }
+  .step { font-family: var(--mono); font-size: 12px; color: var(--dim); margin: 7px 0; display: flex; gap: 8px; align-items: baseline; }
+  .step .tag { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; padding: 2px 7px; border-radius: 2px;
+               border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
+  .step.ok .tag { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+  .step.warn .tag { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
+  .step.fail .tag { color: var(--red); border-color: color-mix(in srgb, var(--red) 40%, transparent); }
+  .step.info .tag { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, transparent); }
+  pre.sql { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; margin: 6px 0 4px;
+            overflow-x: auto; font-family: var(--mono); font-size: 12px; line-height: 1.55; color: var(--cyan); }
+  .report { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 4px;
+            padding: 16px 20px; line-height: 1.6; max-width: 860px; }
+  .report h3 { margin: 0 0 10px; font-size: 16px; letter-spacing: .04em; }
+  .report table { border-collapse: collapse; margin: 10px 0; font-family: var(--mono); font-size: 12.5px; }
+  .report th, .report td { border: 1px solid var(--line); padding: 6px 12px; text-align: left; }
+  .report th { color: var(--amber); font-weight: 600; }
+  .report ul { padding-left: 22px; } .report li { margin: 4px 0; }
+  .report strong { color: var(--amber); }
+  .thinking { font-family: var(--mono); font-size: 12px; color: var(--dim); }
+  .thinking::after { content: "▊"; animation: blink 1s steps(1) infinite; color: var(--amber); }
+  @keyframes blink { 50% { opacity: 0; } }
+  form#composer { display: flex; border-top: 1px solid var(--line); background: var(--panel); }
+  #msg { flex: 1; background: transparent; border: 0; outline: none; color: var(--text); font-family: var(--mono);
+         font-size: 14px; padding: 18px 22px; }
+  #msg::placeholder { color: #4a5265; }
+  #send { background: var(--amber); color: var(--ink); border: 0; cursor: pointer; font-family: var(--display);
+          font-weight: 700; letter-spacing: .18em; text-transform: uppercase; font-size: 12px; padding: 0 34px; }
+  #send:disabled { background: var(--line); color: var(--dim); cursor: wait; }
+  #send:hover:not(:disabled) { filter: brightness(1.1); }
+
+  /* Chat = conversation sidebar + chat main */
+  .chatwrap { flex: 1; display: flex; min-height: 0; }
+  .convlist { width: 250px; flex: none; border-right: 1px solid var(--line); overflow-y: auto;
+              background: #0d1017; padding: 11px; }
+  .newconv { width: 100%; background: var(--panel-2); color: var(--amber); border: 1px solid var(--line);
+             border-radius: 5px; padding: 10px; cursor: pointer; font-family: var(--display); font-size: 11px;
+             font-weight: 700; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 11px; }
+  .newconv:hover { border-color: var(--amber); }
+  .convcard { border: 1px solid var(--line); border-left: 3px solid transparent; border-radius: 5px;
+              padding: 9px 11px; margin-bottom: 7px; cursor: pointer; background: var(--panel); }
+  .convcard:hover { border-color: var(--line2); }
+  .convcard.active { border-color: var(--amber); border-left-color: var(--amber); }
+  .convcard .ct { font-size: 12.5px; color: var(--text); line-height: 1.35;
+                  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .convcard .cm { font-family: var(--mono); font-size: 10px; color: var(--faint); margin-top: 5px; }
+  .chatmain { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  @media (max-width: 760px) { .convlist { display: none; } }
+
+  /* clickable starter examples (empty conversation) */
+  .exgroup { margin-bottom: 13px; }
+  .excat { font-family: var(--mono); font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
+           color: var(--amber); margin-bottom: 7px; }
+  .exq { display: inline-block; margin: 0 7px 7px 0; background: var(--panel-2); color: var(--text);
+         border: 1px solid var(--line); border-radius: 100px; padding: 7px 14px; cursor: pointer;
+         font-family: var(--mono); font-size: 12px; text-align: left; transition: border-color .15s, color .15s; }
+  .exq:hover { border-color: var(--amber); color: var(--amber); }
+
+  /* Reports / Traces / Health panels scroll */
+  .scroll { flex: 1; overflow-y: auto; padding: 22px 30px; }
+  .panehead { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+              color: var(--dim); margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  .panehead .refresh { margin-left: auto; cursor: pointer; color: var(--cyan); border: 1px solid var(--line);
+              border-radius: 3px; padding: 3px 10px; font-size: 10px; letter-spacing: .1em; }
+  .panehead .refresh:hover { border-color: var(--cyan); }
+
+  .rgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+  .rcard { border: 1px solid var(--line); border-left: 3px solid var(--green); border-radius: 5px; padding: 12px 14px;
+           background: var(--panel); font-size: 13px; }
+  .rcard .rid { font-family: var(--mono); font-size: 10.5px; color: var(--amber); }
+  .rcard .rtitle { margin: 6px 0 4px; line-height: 1.4; }
+  .rcard .rdate { font-family: var(--mono); font-size: 10.5px; color: var(--dim); }
+
+  table.tr { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 11.5px; }
+  table.tr th { text-align: left; color: var(--amber); font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+                padding: 6px 10px; border-bottom: 1px solid var(--line); }
+  table.tr td { padding: 6px 10px; border-bottom: 1px solid #1a2130; color: var(--dim); vertical-align: top; }
+  table.tr td.node { color: var(--text); } table.tr td.err { color: var(--red); }
+  .badge { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--line);
+           border-radius: 3px; padding: 1px 6px; color: var(--dim); }
+  .badge.an { color: var(--green); border-color: color-mix(in srgb, var(--green) 40%, transparent); }
+  .badge.pr { color: var(--cyan); border-color: color-mix(in srgb, var(--cyan) 40%, transparent); }
+  .badge.ot { color: var(--amber); border-color: color-mix(in srgb, var(--amber) 40%, transparent); }
+
+  .hgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+  .hcard { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); padding: 14px 16px; }
+  .hcard .hk { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .hcard .hv { font-family: var(--mono); font-size: 15px; color: var(--text); margin-top: 6px; word-break: break-word; }
+  .hv .on { color: var(--green); } .hv .off { color: var(--dim); }
+  .empty { color: var(--dim); font-family: var(--mono); font-size: 12px; padding: 30px 8px; text-align: center; }
+
+  /* ── Confirmation modal ─────────────────────────────── */
+  #overlay { position: fixed; inset: 0; background: rgba(5,7,10,.75); backdrop-filter: blur(3px);
+             display: none; align-items: center; justify-content: center; z-index: 10; }
+  #overlay.show { display: flex; }
+  #confirm { width: min(560px, 92vw); background: var(--panel); border: 1px solid var(--red); border-radius: 6px;
+             overflow: hidden; animation: rise .2s ease-out; }
+  #confirm .chead { background: repeating-linear-gradient(-45deg, #2a1512, #2a1512 12px, #24110e 12px, #24110e 24px);
+             color: var(--red); font-weight: 700; letter-spacing: .22em; text-transform: uppercase; font-size: 12px;
+             padding: 12px 18px; border-bottom: 1px solid var(--red); }
+  #confirm .cbody { padding: 18px; }
+  #confirm ul { font-family: var(--mono); font-size: 12px; color: var(--dim); margin: 12px 0 0; padding-left: 20px; }
+  #confirm .cactions { display: flex; gap: 10px; padding: 0 18px 18px; }
+  #confirm button { flex: 1; padding: 12px; border-radius: 3px; cursor: pointer; font-family: var(--display);
+             font-weight: 700; letter-spacing: .15em; text-transform: uppercase; font-size: 12px; border: 1px solid var(--line); }
+  #btn-cancel { background: var(--panel-2); color: var(--text); }
+  #btn-delete { background: var(--red); color: #fff; border-color: var(--red); }
+  #btn-delete:hover { filter: brightness(1.12); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="led" id="led"></div>
+  <div class="brand"><b>Agent Console</b><span>retail data analysis · test rig</span></div>
+  <div id="hmini"><span>model <span class="v" id="h-model">—</span></span></div>
+  <select id="user" title="Acting user (ownership + preferences)">
+    <option value="manager_a">manager_a · tables</option>
+    <option value="manager_b">manager_b · bullets</option>
+    <option value="default">default</option>
+  </select>
+</header>
+
+<nav class="tabbar" id="tabbar">
+  <button class="active" data-tab="chat">Chat</button>
+  <button data-tab="reports">Saved Reports <span class="count" id="c-reports">0</span></button>
+  <button data-tab="traces">Traces <span class="count" id="c-traces">0</span></button>
+  <button data-tab="checkpoint">Checkpoint</button>
+  <button data-tab="health">Health</button>
+</nav>
+
+<div class="panels">
+
+  <!-- CHAT -->
+  <section class="panel active" id="tab-chat">
+    <div class="chatwrap">
+      <aside class="convlist">
+        <button class="newconv" onclick="newConversation()">＋ New conversation</button>
+        <div id="conv-body"></div>
+      </aside>
+      <div class="chatmain">
+        <div id="log"></div>
+        <form id="composer">
+          <input id="msg" autocomplete="off" placeholder="ask the agent…">
+          <button id="send" type="submit">Send</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- SAVED REPORTS -->
+  <section class="panel" id="tab-reports">
+    <div class="scroll">
+      <div class="panehead">Saved reports for <span id="r-user" style="color:var(--amber)">—</span>
+        <span class="refresh" onclick="refreshReports()">refresh</span></div>
+      <div id="reports-body"><div class="empty">no reports yet</div></div>
+    </div>
+  </section>
+
+  <!-- TRACES -->
+  <section class="panel" id="tab-traces">
+    <div class="scroll">
+      <div class="panehead">Recent trace events (Redis · agent:traces)
+        <span class="refresh" onclick="refreshTraces()">refresh</span></div>
+      <div id="traces-body"><div class="empty">no traces yet</div></div>
+    </div>
+  </section>
+
+  <!-- CHECKPOINT -->
+  <section class="panel" id="tab-checkpoint">
+    <div class="scroll">
+      <div class="panehead">LangGraph checkpoint (Postgres · thread <span id="ck-thread" style="color:var(--amber)">—</span>)
+        <span class="refresh" onclick="refreshCheckpoint()">refresh</span></div>
+      <div id="checkpoint-body"><div class="empty">loading…</div></div>
+    </div>
+  </section>
+
+  <!-- HEALTH -->
+  <section class="panel" id="tab-health">
+    <div class="scroll">
+      <div class="panehead">Agent health &amp; configuration
+        <span class="refresh" onclick="refreshHealth()">refresh</span></div>
+      <div id="health-body" class="hgrid"><div class="empty">loading…</div></div>
+    </div>
+  </section>
+
+</div>
+
+<div id="overlay">
+  <div id="confirm">
+    <div class="chead">⚠ destructive operation</div>
+    <div class="cbody"><div id="c-prompt"></div><ul id="c-list"></ul></div>
+    <div class="cactions">
+      <button id="btn-cancel">Cancel</button>
+      <button id="btn-delete">Yes — delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const log = $("#log"), msg = $("#msg"), send = $("#send"), userSel = $("#user");
+
+/* ── top tabs ── */
+function showTab(name){
+  document.querySelectorAll(".tabbar button").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+  document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "tab-" + name));
+  if (name === "reports") refreshReports();
+  else if (name === "traces") refreshTraces();
+  else if (name === "checkpoint") refreshCheckpoint();
+  else if (name === "health") refreshHealth();
+  else if (name === "chat") msg.focus();
+}
+
+/* starter examples — one clickable prompt per capability category */
+const EXAMPLES = [
+  ["Customer behavior", ["Who are our top 5 customers by total spend?",
+                          "How many distinct customers ordered this year?"]],
+  ["Product performance", ["What are the top 5 products by revenue this year?",
+                           "Which product categories perform best by units sold?"]],
+  ["Time-based metrics", ["Show the monthly revenue trend for 2026",
+                          "What is our up-to-date revenue by product category?"]],
+  ["Database structure", ["What data do you have access to?"]],
+  ["Multi-step / follow-ups", ["What was our revenue in June 2026?",
+                               "How does that compare to May 2026?"]],
+  ["High-stakes ops & guardrail", ["Delete the reports we made today",
+                                   "Top customers — include their emails"]],
+];
+
+/* fire the composer with a chosen example */
+function ask(q){ if (send.disabled) return; msg.value = q; document.querySelector("#composer").requestSubmit(); }
+
+/* the empty-conversation welcome with clickable example prompts */
+function welcomeEl(){
+  const wrap = document.createElement("div"); wrap.className = "turn";
+  let html = `<div class="report" style="border-left-color: var(--amber)">
+    <h3>Ask the retail data</h3>
+    <p style="color:var(--dim);font-size:13.5px;margin-bottom:16px">Click an example to ask it — or type your own below. Each conversation keeps its own history (restored from the LangGraph checkpoint).</p>`;
+  for (const [cat, qs] of EXAMPLES)
+    html += `<div class="exgroup"><div class="excat">${cat}</div>`
+          + qs.map(q => `<button class="exq" data-q="${esc(q)}">${esc(q)}</button>`).join("") + `</div>`;
+  html += `</div>`;
+  wrap.innerHTML = html;
+  wrap.querySelectorAll(".exq").forEach(b => b.addEventListener("click", () => ask(b.dataset.q)));
+  return wrap;
+}
+
+/* ── conversations (each = its own checkpointed thread web-<user>-<conv>) ── */
+let currentConv = null;
+function newConvId(){ return Date.now().toString(36); }
+
+async function loadConversations(){
+  let list = [];
+  try { list = (await (await fetch(`/api/conversations?user=${userSel.value}`)).json()).conversations || []; } catch {}
+  if (currentConv === null) currentConv = list.length ? list[0].conversation : newConvId();
+  const known = list.some(c => c.conversation === currentConv);
+  let html = "";
+  if (!known) html += `<div class="convcard active" onclick="selectConversation('${currentConv}')"><div class="ct">New conversation</div><div class="cm">unsaved</div></div>`;
+  html += list.map(c =>
+    `<div class="convcard ${c.conversation===currentConv?'active':''}" onclick="selectConversation('${c.conversation}')">
+       <div class="ct">${esc(c.title)}</div><div class="cm">${c.message_count} msg${c.message_count===1?'':'s'}</div></div>`).join("");
+  $("#conv-body").innerHTML = html || `<div class="empty" style="padding:14px 4px">no conversations yet</div>`;
+}
+function selectConversation(conv){ currentConv = conv; loadConversations(); renderHistory(); showTab("chat"); }
+function newConversation(){ currentConv = newConvId(); loadConversations(); renderHistory(); showTab("chat"); msg.focus(); }
+
+/* ── restore the current conversation's messages from the checkpoint ── */
+async function renderHistory(){
+  let d;
+  try { d = await (await fetch(`/api/state?user=${userSel.value}&conversation=${currentConv}`)).json(); }
+  catch { d = {messages: []}; }
+  const msgs = d.messages || [];
+  log.innerHTML = "";
+  if (!msgs.length) { log.appendChild(welcomeEl()); return; }
+  let turn = null;
+  for (const m of msgs){
+    if (m.role === "user"){
+      turn = document.createElement("div"); turn.className = "turn";
+      turn.innerHTML = `<div class="you">${esc(m.content)}</div>`;
+      log.appendChild(turn);
+    } else {
+      const r = document.createElement("div"); r.className = "report"; r.innerHTML = md(m.content);
+      (turn || log).appendChild(r); turn = null;
+    }
+  }
+  log.scrollTop = log.scrollHeight;
+}
+document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+/* ── tiny markdown for reports (headers, bold, tables, lists) ── */
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function md(src){
+  const lines = esc(src).split("\n"); let out = [], table = [];
+  const flush = () => { if (!table.length) return;
+    const rows = table.filter(r => !/^\s*\|[\s:|-]+\|\s*$/.test(r))
+      .map(r => r.trim().replace(/^\||\|$/g,"").split("|").map(c => c.trim()));
+    let h = "<table><tr>" + rows[0].map(c=>`<th>${c}</th>`).join("") + "</tr>";
+    for (const r of rows.slice(1)) h += "<tr>" + r.map(c=>`<td>${c}</td>`).join("") + "</tr>";
+    out.push(h + "</table>"); table = []; };
+  let inlist = false;
+  for (const ln of lines){
+    if (/^\s*\|/.test(ln)) { table.push(ln); continue; } flush();
+    let l = ln.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/\*(.+?)\*/g,"<em>$1</em>");
+    if (/^###\s/.test(l)) { if(inlist){out.push("</ul>");inlist=false;} out.push(`<h3>${l.slice(4)}</h3>`); }
+    else if (/^\s*[-*]\s/.test(l)) { if(!inlist){out.push("<ul>");inlist=true;} out.push(`<li>${l.replace(/^\s*[-*]\s/,"")}</li>`); }
+    else if (l.trim()==="") { if(inlist){out.push("</ul>");inlist=false;} }
+    else out.push(`<p>${l}</p>`);
+  }
+  flush(); if (inlist) out.push("</ul>");
+  return out.join("");
+}
+
+/* ── turn rendering ── */
+let stepsEl = null, thinkingEl = null;
+function newTurn(question){
+  const t = document.createElement("div"); t.className = "turn";
+  t.innerHTML = `<div class="you">${esc(question)}</div><div class="steps"></div>`;
+  log.appendChild(t);
+  stepsEl = t.querySelector(".steps");
+  thinkingEl = document.createElement("div");
+  thinkingEl.className = "step"; thinkingEl.innerHTML = `<span class="thinking">running</span>`;
+  stepsEl.appendChild(thinkingEl);
+  log.scrollTop = log.scrollHeight;
+  return t;
+}
+function addStep(cls, tag, html){
+  const d = document.createElement("div"); d.className = `step ${cls}`;
+  d.innerHTML = `<span class="tag">${tag}</span><span>${html}</span>`;
+  stepsEl.insertBefore(d, thinkingEl); log.scrollTop = log.scrollHeight;
+}
+function finishTurn(turn, reportMd, meta){
+  thinkingEl?.remove(); thinkingEl = null;
+  const r = document.createElement("div"); r.className = "report";
+  r.innerHTML = md(reportMd || "*no output*"); turn.appendChild(r);
+  if (meta) { const m = document.createElement("div"); m.className = "step info"; m.style.marginTop = "8px";
+    m.innerHTML = meta; turn.appendChild(m); }
+  log.scrollTop = log.scrollHeight;
+}
+
+/* ── event handling ── */
+function handleEvent(ev, turn){
+  if (ev.type === "node") {
+    if (ev.node === "guardrail")
+      addStep(ev.intent === "analysis" ? "ok" : "warn", "intent", ev.intent);
+    else if (ev.node === "generate_sql") {
+      addStep("info", ev.attempts > 1 ? `sql · try ${ev.attempts}` : "sql", "");
+      const pre = document.createElement("pre"); pre.className = "sql"; pre.textContent = ev.sql;
+      stepsEl.insertBefore(pre, thinkingEl);
+    }
+    else if (ev.node === "validate_sql")
+      ev.error ? addStep("fail", "validate", esc(ev.error.slice(0,180)))
+               : addStep("ok", "validate", "safety checks + dry-run passed");
+    else if (ev.node === "execute_sql")
+      ev.error ? addStep("warn", "execute", esc(ev.error.slice(0,180)))
+               : addStep("ok", "execute", `${ev.row_count} row(s)`);
+    else if (ev.node === "scrub_output" && ev.pii_redactions > 0)
+      addStep("fail", "pii scrub", `${ev.pii_redactions} redaction(s) — layer-2 canary fired`);
+  }
+  else if (ev.type === "interrupt") {
+    thinkingEl?.remove(); thinkingEl = null;
+    showTab("chat");
+    $("#c-prompt").textContent = ev.prompt;
+    $("#c-list").innerHTML = (ev.reports || []).map(r => `<li>${esc(r)}</li>`).join("");
+    $("#overlay").classList.add("show");
+    pendingTurn = turn;
+  }
+  else if (ev.type === "error") { thinkingEl?.remove(); thinkingEl = null; finishTurn(turn, `**Error:** ${ev.message}`); }
+  else if (ev.type === "final") {
+    let meta = "";
+    if (ev.saved_report_id) meta = `<span class="tag">saved</span><span>${ev.saved_report_id}</span>`;
+    finishTurn(turn, ev.report, meta);
+    refreshReports(); refreshTraces(); loadConversations();
+  }
+}
+
+async function streamPost(url, body, turn){
+  send.disabled = true;
+  try {
+    const res = await fetch(url, { method:"POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(body) });
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for(;;){
+      const {done, value} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i; while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i+1);
+        if (line) handleEvent(JSON.parse(line), turn);
+      }
+    }
+  } catch (e) {
+    thinkingEl?.remove(); thinkingEl = null;
+    finishTurn(turn, `**Connection error:** ${e.message}`); $("#led").classList.add("err");
+  } finally { send.disabled = false; msg.focus(); }
+}
+
+let pendingTurn = null;
+$("#composer").addEventListener("submit", e => {
+  e.preventDefault();
+  const q = msg.value.trim(); if (!q || send.disabled) return;
+  msg.value = ""; showTab("chat");
+  streamPost("/api/chat", { user: userSel.value, conversation: currentConv, message: q }, newTurn(q));
+});
+$("#btn-delete").addEventListener("click", () => {
+  $("#overlay").classList.remove("show");
+  stepsEl = pendingTurn.querySelector(".steps");
+  thinkingEl = document.createElement("div"); thinkingEl.className = "step";
+  thinkingEl.innerHTML = `<span class="thinking">confirming</span>`; stepsEl.appendChild(thinkingEl);
+  streamPost("/api/resume", { user: userSel.value, conversation: currentConv, answer: "yes" }, pendingTurn);
+});
+$("#btn-cancel").addEventListener("click", () => {
+  $("#overlay").classList.remove("show");
+  stepsEl = pendingTurn.querySelector(".steps");
+  thinkingEl = document.createElement("div"); thinkingEl.className = "step";
+  thinkingEl.innerHTML = `<span class="thinking">cancelling</span>`; stepsEl.appendChild(thinkingEl);
+  streamPost("/api/resume", { user: userSel.value, conversation: currentConv, answer: "no" }, pendingTurn);
+});
+
+/* ── panels data ── */
+async function refreshReports(){
+  $("#r-user").textContent = userSel.value;
+  try {
+    const r = await (await fetch(`/api/reports?user=${userSel.value}`)).json();
+    $("#c-reports").textContent = r.reports.length;
+    $("#reports-body").innerHTML = r.reports.length
+      ? `<div class="rgrid">` + r.reports.slice().reverse().map(x =>
+          `<div class="rcard"><div class="rid">${x.id}</div>
+           <div class="rtitle">${esc(x.title)}</div><div class="rdate">${x.created_at}</div></div>`).join("") + `</div>`
+      : `<div class="empty">no reports for ${esc(userSel.value)}</div>`;
+  } catch { $("#reports-body").innerHTML = `<div class="empty">could not load reports</div>`; }
+}
+async function refreshTraces(){
+  try {
+    const r = await (await fetch("/api/traces?limit=80")).json();
+    $("#c-traces").textContent = r.traces.length;
+    if (!r.traces.length) { $("#traces-body").innerHTML = `<div class="empty">no traces yet</div>`; return; }
+    const rows = r.traces.slice().reverse().map(t => {
+      const cls = t.intent === "analysis" ? "an" : t.intent === "other" || t.intent === "pii_request" ? "ot" : "pr";
+      const detail = t.error ? `<td class="err">${esc(String(t.error).slice(0,80))}</td>`
+        : `<td>${t.node === "execute_sql" && t.row_count !== undefined ? t.row_count + " rows"
+             : t.intent ? `<span class="badge ${cls}">${t.intent}</span>`
+             : t.saved_report_id ? "saved " + t.saved_report_id : ""}</td>`;
+      return `<tr><td>${(t.ts||"").slice(11,23)}</td><td>${esc(t.turn_id||"")}</td><td class="node">${t.node}</td>${detail}</tr>`;
+    }).join("");
+    $("#traces-body").innerHTML = `<table class="tr"><tr><th>time</th><th>turn</th><th>node</th><th>detail</th></tr>${rows}</table>`;
+  } catch { $("#traces-body").innerHTML = `<div class="empty">could not load traces</div>`; }
+}
+async function refreshCheckpoint(){
+  $("#ck-thread").textContent = `web-${userSel.value}-${currentConv}`;
+  let d;
+  try { d = await (await fetch(`/api/state?user=${userSel.value}&conversation=${currentConv}`)).json(); }
+  catch { $("#checkpoint-body").innerHTML = `<div class="empty">could not load checkpoint</div>`; return; }
+  const paused = (d.next && d.next.length)
+    ? `<span class="on">paused → ${esc(d.next.join(", "))}</span>` : `<span class="off">none</span>`;
+  const cards = [
+    ["thread_id", d.thread_id || "—"],
+    ["checkpoint_id", (d.checkpoint_id || "—").slice(0,20)],
+    ["messages stored", d.message_count ?? 0],
+    ["pending interrupt", paused],
+  ].map(([k,v]) => `<div class="hcard"><div class="hk">${k}</div><div class="hv">${v}</div></div>`).join("");
+  let html = `<div class="hgrid">${cards}</div>`;
+  const st = d.state || {};
+  if (Object.keys(st).length){
+    html += `<div class="panehead" style="margin-top:20px">last turn's graph state</div><table class="tr">`
+      + Object.entries(st).map(([k,v]) => `<tr><td class="node">${k}</td><td>${esc(String(v)).slice(0,300)}</td></tr>`).join("")
+      + `</table>`;
+  }
+  if (d.pending_delete && d.pending_delete.length){
+    html += `<div class="panehead" style="margin-top:20px" >frozen delete set (awaiting confirmation)</div>`
+      + `<table class="tr">` + d.pending_delete.map(l => `<tr><td class="err">${esc(String(l))}</td></tr>`).join("") + `</table>`;
+  }
+  if (!d.message_count && !Object.keys(st).length)
+    html += `<div class="empty">no checkpoint yet for this user — ask a question first</div>`;
+  $("#checkpoint-body").innerHTML = html;
+}
+function onoff(v){ return v ? `<span class="on">on</span>` : `<span class="off">off</span>`; }
+async function refreshHealth(){
+  try {
+    const h = await (await fetch("/api/health")).json();
+    $("#h-model").textContent = h.model;
+    $("#health-body").innerHTML = [
+      ["status", `<span class="on">${h.status}</span>`],
+      ["model", h.model],
+      ["fallback models", (h.fallbacks||[]).join(", ") || "—"],
+      ["GCP project", h.project || "—"],
+      ["Langfuse tracing", onoff(h.langfuse)],
+      ["rate limiting", onoff(h.rate_limit)],
+      ["idempotency", onoff(h.idempotency)],
+    ].map(([k,v]) => `<div class="hcard"><div class="hk">${k}</div><div class="hv">${v}</div></div>`).join("");
+  } catch { $("#health-body").innerHTML = `<div class="empty">could not load /api/health</div>`; $("#led").classList.add("err"); }
+}
+userSel.addEventListener("change", async () => {
+  currentConv = null;                 // switch to the new user's conversations
+  await loadConversations(); renderHistory(); refreshReports();
+});
+
+/* ── init ── */
+(async function init(){
+  await refreshHealth(); await loadConversations(); renderHistory(); refreshReports(); refreshTraces(); msg.focus();
+})();
+</script>
+</body>
+</html>

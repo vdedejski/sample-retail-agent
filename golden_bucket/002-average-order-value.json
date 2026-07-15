@@ -1,0 +1,6 @@
+{
+  "id": "002-average-order-value",
+  "question": "What is our average order value this year?",
+  "sql": "WITH order_totals AS (SELECT order_id, SUM(sale_price) AS order_value FROM `bigquery-public-data.thelook_ecommerce.order_items` WHERE EXTRACT(YEAR FROM created_at) = EXTRACT(YEAR FROM CURRENT_DATE()) GROUP BY order_id) SELECT ROUND(AVG(order_value), 2) AS avg_order_value, COUNT(*) AS order_count FROM order_totals",
+  "analyst_notes": "Average order value must be computed by first summing items PER ORDER, then averaging those order totals. Averaging sale_price directly gives average ITEM price, which understates AOV badly for multi-item orders — a classic mistake."
+}

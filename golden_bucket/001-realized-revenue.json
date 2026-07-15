@@ -1,0 +1,6 @@
+{
+  "id": "001-realized-revenue",
+  "question": "What was our actual realized revenue last month?",
+  "sql": "SELECT ROUND(SUM(oi.sale_price), 2) AS realized_revenue FROM `bigquery-public-data.thelook_ecommerce.order_items` AS oi JOIN `bigquery-public-data.thelook_ecommerce.orders` AS o ON oi.order_id = o.order_id WHERE o.status IN ('Complete', 'Shipped') AND DATE(oi.created_at) >= DATE_TRUNC(DATE_SUB(CURRENT_DATE(), INTERVAL 1 MONTH), MONTH) AND DATE(oi.created_at) < DATE_TRUNC(CURRENT_DATE(), MONTH)",
+  "analyst_notes": "'Revenue' questions from executives almost always mean REALIZED revenue: include only orders with status 'Complete' or 'Shipped'. Cancelled and Returned orders must be excluded or revenue is overstated by ~25%. Processing orders are pending, not realized. Only include all statuses when the user explicitly asks about gross/booked demand."
+}

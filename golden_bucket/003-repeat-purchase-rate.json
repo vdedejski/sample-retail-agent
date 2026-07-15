@@ -1,0 +1,6 @@
+{
+  "id": "003-repeat-purchase-rate",
+  "question": "What share of our customers are repeat buyers?",
+  "sql": "WITH per_user AS (SELECT user_id, COUNT(DISTINCT order_id) AS orders FROM `bigquery-public-data.thelook_ecommerce.orders` WHERE status NOT IN ('Cancelled') GROUP BY user_id) SELECT COUNT(*) AS buyers, COUNTIF(orders >= 2) AS repeat_buyers, ROUND(100 * COUNTIF(orders >= 2) / COUNT(*), 1) AS repeat_rate_pct FROM per_user",
+  "analyst_notes": "Repeat rate = share of buyers with 2+ non-cancelled orders, out of all buyers (not out of all registered users — many users never purchase). Exclude ONLY cancelled orders; keep Returned orders in the count (the customer did buy again — returns are a separate quality metric). Round percentages to 1 decimal. This exact definition is the house convention; do not vary it."
+}

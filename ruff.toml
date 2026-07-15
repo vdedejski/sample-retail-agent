@@ -1,0 +1,10 @@
+# Lint config. E402 is whitelisted only where a warnings filter or a sys.path
+# shim must run before imports by design.
+line-length = 100
+target-version = "py311"
+
+[lint.per-file-ignores]
+"cli.py" = ["E402"]
+"server.py" = ["E402"]
+"evals/run_evals.py" = ["E402"]
+"scripts/seed_backends.py" = ["E402"]

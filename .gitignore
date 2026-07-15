@@ -1,0 +1,16 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+
+# Runtime artifacts (data/user_prefs.json + data/persona.md ARE versioned config:
+# user_prefs.json's committed content is the per-user seed defaults)
+data/traces.jsonl
+data/saved_reports.json
+data/candidate_trios.jsonl
+data/schema_cache.json
+data/golden_embeddings.json
